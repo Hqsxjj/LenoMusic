@@ -42,7 +42,9 @@ function parseMinfo(minfo) {
     const size = parseSize(fields.size || "");
     const ext = String(fields.format || "").toLowerCase();
     if (size > 0 && ["flac", "mp3", "m4a", "ogg", "ape", "wav"].includes(ext)) {
-      const bitrate = Number(fields.bitrate) || 0;\n      const format = ext === "mp3" && bitrate > 0 && bitrate <= 128 ? "mp3128" : ext;\n      tiers.push({ id: fields.level || ext, label: ext === "mp3" && bitrate ? bitrate + "K MP3" : ext.toUpperCase(), ext, size, format });
+      const bitrate = Number(fields.bitrate) || 0;
+      const format = ext === "mp3" && bitrate > 0 && bitrate <= 128 ? "mp3128" : ext;
+      tiers.push({ id: fields.level || ext, label: ext === "mp3" && bitrate ? bitrate + "K MP3" : ext.toUpperCase(), ext, size, format });
     }
   }
   tiers.sort((a,b) => b.size - a.size);
