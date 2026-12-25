@@ -71,7 +71,8 @@ function isFree(song, hashKey, sizeKey, payKey, priceKey, privilegeKey) {
 
 async function download(request, url) {
   const source = (url.searchParams.get("source") || "kugou").toLowerCase();
-  if (source === "kuwo") return downloadKuwo(request, url);\n  if (source !== "kugou") return json({ error: "该音源尚未接入可授权的下载接口" }, 501);
+  if (source === "kuwo") return downloadKuwo(request, url);
+  if (source !== "kugou") return json({ error: "该音源尚未接入可授权的下载接口" }, 501);
   const hash = (url.searchParams.get("hash") || "").trim();
   if (!/^[a-fA-F0-9]{32}$/.test(hash)) return json({ error: "无效的歌曲标识" }, 400);
   try {
