@@ -12,16 +12,18 @@
 
 ## 本地开发
 需要 Node.js 与 Wrangler：
-\`\`\`bash
+
+~~~bash
 cd worker
 npx wrangler dev
-\`\`\`
+~~~
 
 ## 部署
-\`\`\`bash
+
+~~~bash
 cd worker
 npx wrangler deploy
-\`\`\`
+~~~
 
 ## GitHub Actions 自动部署
 工作流在 main 分支的 worker/** 文件变更后触发。需要在 GitHub 仓库 Settings → Secrets and variables → Actions 添加：
