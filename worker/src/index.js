@@ -8,6 +8,12 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/api/health") return json({ ok: true, service: "LenoMusic Worker", sources: ["kugou", "kuwo"] });
+    if (url.pathname === "/api/sources") return json({ sources: [
+      { id: "kugou", name: "酷狗", status: "ready", capabilities: ["search", "download"] },
+      { id: "kuwo", name: "酷我", status: "ready", capabilities: ["search", "download"] },
+      { id: "netease", name: "网易云音乐", status: "requires-official-access", capabilities: [], message: "需要网易云音乐官方开放平台应用授权后接入" },
+      { id: "qq", name: "QQ音乐", status: "requires-official-access", capabilities: [], message: "当前没有可用的官方个人开发者音源下载接口" }
+    ] });
     if (url.pathname === "/api/search" && request.method === "GET") return search(url);
     if (url.pathname === "/api/download" && request.method === "GET") return download(request, url);
     if (url.pathname.startsWith("/api/")) return json({ error: "Not found" }, 404);
@@ -26,7 +32,7 @@ async function search(url) {
       return json({ source: "酷我", count: songs.length, songs });
     } catch (error) { return json({ error: error.message || "酷我搜索失败" }, 502); }
   }
-  if (source !== "kugou") return json({ error: "暂未接入该音源" }, 400);
+  if (source !== "kugou") return json({ error: source === "netease" ? "网易云音乐需要官方开放平台应用授权，当前 Worker 尚未配置授权" : "该音源尚未接入可授权的完整下载接口" }, 501);
   const endpoint = SEARCH + "?" + new URLSearchParams({
     format: "json", keyword, page: "1", pagesize: String(limit), showtype: "1"
   });
@@ -65,7 +71,7 @@ function isFree(song, hashKey, sizeKey, payKey, priceKey, privilegeKey) {
 
 async function download(request, url) {
   const source = (url.searchParams.get("source") || "kugou").toLowerCase();
-  if (source === "kuwo") return downloadKuwo(request, url);
+  if (source === "kuwo") return downloadKuwo(request, url);\n  if (source !== "kugou") return json({ error: "该音源尚未接入可授权的下载接口" }, 501);
   const hash = (url.searchParams.get("hash") || "").trim();
   if (!/^[a-fA-F0-9]{32}$/.test(hash)) return json({ error: "无效的歌曲标识" }, 400);
   try {
