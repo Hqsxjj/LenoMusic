@@ -1,3 +1,4 @@
+import { searchKuwo, resolveKuwo } from "./kuwo.js";
 const SEARCH = "https://mobilecdn.kugou.com/api/v3/search/song";
 const CDN = "https://trackercdn.kugou.com/i/v2/";
 const UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36";
@@ -6,7 +7,7 @@ const CDN_SUFFIXES = [".kugou.com", ".kugou.net", ".kugou.cn", ".kgimg.com"];
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/api/health") return json({ ok: true, service: "LenoMusic Worker", source: "kugou" });
+    if (url.pathname === "/api/health") return json({ ok: true, service: "LenoMusic Worker", sources: ["kugou", "kuwo"] });
     if (url.pathname === "/api/search" && request.method === "GET") return search(url);
     if (url.pathname === "/api/download" && request.method === "GET") return download(request, url);
     if (url.pathname.startsWith("/api/")) return json({ error: "Not found" }, 404);
@@ -16,8 +17,16 @@ export default {
 
 async function search(url) {
   const keyword = (url.searchParams.get("q") || "").trim().slice(0, 100);
+  const source = (url.searchParams.get("source") || "kugou").toLowerCase();
   const limit = Math.min(30, Math.max(1, Number(url.searchParams.get("limit")) || 20));
   if (!keyword) return json({ error: "请输入歌曲名或歌手名" }, 400);
+  if (source === "kuwo") {
+    try {
+      const songs = await searchKuwo(keyword, limit);
+      return json({ source: "酷我", count: songs.length, songs });
+    } catch (error) { return json({ error: error.message || "酷我搜索失败" }, 502); }
+  }
+  if (source !== "kugou") return json({ error: "暂未接入该音源" }, 400);
   const endpoint = SEARCH + "?" + new URLSearchParams({
     format: "json", keyword, page: "1", pagesize: String(limit), showtype: "1"
   });
@@ -90,10 +99,34 @@ async function download(request, url) {
   }
 }
 
-async function fetchAllowedAudio(rawUrl, range) {
+
+async function downloadKuwo(request, url) {
+  const id = (url.searchParams.get("id") || "").trim();
+  const format = (url.searchParams.get("format") || "mp3").trim();
+  if (!/^\\d+$/.test(id) || !["flac", "mp3", "mp3128"].includes(format))
+    return json({ error: "无效的酷我歌曲参数" }, 400);
+  try {
+    const audioUrl = await resolveKuwo(id, format);
+    const upstream = await fetchAllowedAudio(audioUrl, request.headers.get("Range"), "kuwo");
+    if (!upstream.ok && upstream.status !== 206) return json({ error: "酷我远程音频下载失败", upstreamStatus: upstream.status }, 502);
+    const ext = inferExtension(upstream.headers.get("content-type"), audioUrl);
+    const filename = safeFilename(url.searchParams.get("name") || "LenoMusic") +
+      (url.searchParams.get("artist") ? " - " + safeFilename(url.searchParams.get("artist")) : "") + "." + ext;
+    const headers = new Headers();
+    ["content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified"].forEach((key) => {
+      const value = upstream.headers.get(key); if (value) headers.set(key, value);
+    });
+    headers.set("Content-Type", upstream.headers.get("content-type") || mimeFor(ext));
+    headers.set("Content-Disposition", "attachment; filename=\"" + asciiFilename(filename) + "\"; filename*=UTF-8''" + encodeURIComponent(filename));
+    headers.set("Cache-Control", "no-store"); headers.set("X-Content-Type-Options", "nosniff");
+    return new Response(upstream.body, { status: upstream.status, headers });
+  } catch (error) { return json({ error: error.message || "酷我下载失败" }, 502); }
+}
+
+async function fetchAllowedAudio(rawUrl, range, source = "kugou") {
   let current = new URL(rawUrl);
   for (let attempt = 0; attempt < 4; attempt++) {
-    if (!["https:", "http:"].includes(current.protocol) || !isAllowedHost(current.hostname) || current.username || current.password)
+    if (!["https:", "http:"].includes(current.protocol) || !(source === "kuwo" ? isKuwoHost(current.hostname) : isAllowedHost(current.hostname)) || current.username || current.password)
       throw new Error("音源地址不在允许的 CDN 范围内");
     const headers = new Headers({ "User-Agent": UA, "Referer": "https://www.kugou.com/" });
     if (range) headers.set("Range", range);
@@ -106,7 +139,7 @@ async function fetchAllowedAudio(rawUrl, range) {
   throw new Error("音源重定向次数过多");
 }
 
-function isAllowedHost(host) {
+function isKuwoHost(host) { const h = host.toLowerCase(); return [".kuwo.cn", ".kuwo.com", ".kwcdn.kuwo.cn"].some((suffix) => h === suffix.slice(1) || h.endsWith(suffix)); }\nfunction isAllowedHost(host) {
   const h = host.toLowerCase();
   return CDN_SUFFIXES.some((suffix) => h === suffix.slice(1) || h.endsWith(suffix));
 }
