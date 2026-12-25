@@ -64,6 +64,8 @@ function isFree(song, hashKey, sizeKey, payKey, priceKey, privilegeKey) {
 }
 
 async function download(request, url) {
+  const source = (url.searchParams.get("source") || "kugou").toLowerCase();
+  if (source === "kuwo") return downloadKuwo(request, url);
   const hash = (url.searchParams.get("hash") || "").trim();
   if (!/^[a-fA-F0-9]{32}$/.test(hash)) return json({ error: "无效的歌曲标识" }, 400);
   try {
